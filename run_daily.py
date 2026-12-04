@@ -43,7 +43,7 @@ def _stamp(s: float) -> str:
 def _hashtags(tags: list[str], n=3) -> str:
     out = []
     for t in tags:
-        h = re.sub(r"[^A-Za-z0-9]", "", t.title())
+        h = "".join(w if w.isupper() else w[:1].upper() + w[1:] for w in re.findall(r"[A-Za-z0-9]+", t))
         if 2 < len(h) <= 30 and h not in out:
             out.append(h)
     return " ".join("#" + h for h in out[:n])
@@ -59,19 +59,37 @@ def _tags(lesson) -> list[str]:
     return tags
 
 
-def describe_long(lesson, chapters) -> str:
-    chap = "\n".join(f"{_stamp(t if i else 0)} {name}" for i, (t, name) in enumerate(chapters))
-    sub = f"\n\nSubscribe for one AI concept explained every day: https://www.youtube.com/{config.CHANNEL_HANDLE}" if config.CHANNEL_HANDLE else \
-        "\n\nSubscribe for one AI concept explained every day."
-    text = (f"{lesson.description}\n\nChapters\n{chap}{sub}\n\n"
-            f"Narration uses a synthetic (AI) voice; the script and animations are produced for {config.CHANNEL_NAME}.\n\n"
-            f"{_hashtags(lesson.tags)}")
+def describe_long(lesson, chapters, recent: list[dict]) -> str:
+    """Search-friendly opener, what you'll learn, chapters, key terms, related videos, subscribe,
+    a comment prompt, hashtags and the AI-voice disclosure. YouTube allows 5000 characters."""
+    parts = [lesson.description.strip()]
+    if lesson.key_points:
+        parts.append("In this video you'll learn:\n" + "\n".join(f"• {k.strip().rstrip('.')}" for k in lesson.key_points[:5]))
+    parts.append("Chapters\n" + "\n".join(f"{_stamp(t if i else 0)} {name}" for i, (t, name) in enumerate(chapters)))
+    if lesson.glossary:
+        parts.append("Key terms\n" + "\n".join(f"• {g.term}: {g.meaning.strip()}" for g in lesson.glossary[:6]))
+    more = [r for r in recent if r.get("url")][:3]
+    if more:
+        parts.append(f"More from {config.CHANNEL_NAME}\n" + "\n".join(f"▶ {r['topic']}: {r['url']}" for r in more))
+    if lesson.comment_question:
+        parts.append(f"💬 {lesson.comment_question.strip()} Tell me in the comments.")
+    sub = f" https://www.youtube.com/{config.CHANNEL_HANDLE}?sub_confirmation=1" if config.CHANNEL_HANDLE else ""
+    parts.append(f"🔔 New AI concept explained every day. Subscribe:{sub}" if sub else "🔔 A new AI concept explained every day. Subscribe so you don't miss one.")
+    parts.append("Narration uses a synthetic (AI) voice. Script, diagrams and animation are original to "
+                 f"{config.CHANNEL_NAME}. Educational content, not professional advice.")
+    parts.append(_hashtags([lesson.topic] + lesson.tags, 4))
+    text = "\n\n".join(parts)
+    while len(text) > 4900 and len(parts) > 3:  # drop optional sections if it ever runs long
+        parts.pop(-4)
+        text = "\n\n".join(parts)
     return text[:4900]
 
 
 def describe_short(lesson) -> str:
-    return (f"{lesson.description.split('. ')[0].rstrip('.')}.\n\nFull explainer: {{EPISODE_URL}}\n\n"
-            f"Follow for one AI concept a day.\n\n#Shorts {_hashtags(lesson.tags, 2)}")[:4900]
+    takeaway = lesson.key_points[0].rstrip(".") + "." if lesson.key_points else ""
+    return (f"{lesson.description.split('. ')[0].rstrip('.')}. {takeaway}\n\n"
+            f"▶ Full explainer with animations: {{EPISODE_URL}}\n\n"
+            f"Follow {config.CHANNEL_NAME} for one AI concept a day.\n\n#Shorts {_hashtags([lesson.topic] + lesson.tags, 3)}")[:4900]
 
 
 def main():
@@ -79,6 +97,7 @@ def main():
     import topics
     import writer
     from build import build_all
+
 
     today = date.fromisoformat(arg("--day")) if "--day" in sys.argv else date.today()
     day_dir = config.OUTPUT_DIR / today.isoformat()
@@ -99,7 +118,8 @@ def main():
         print(f"  {len(heads)} recent headlines, {len(done)} concepts covered in the last {config.REPEAT_DAYS} days")
         (day_dir / "headlines.json").write_text(json.dumps(heads, indent=1, ensure_ascii=False))
         print("2/4 Writing the lesson")
-        lesson = writer.write_lesson(heads, done, topics.unused_bank(done), today, arg("--topic"))
+        lesson = writer.write_lesson(heads, done, topics.unused_bank(done), today, arg("--topic"),
+                                     topics.recent_lessons(today))
         if "--no-save" not in sys.argv:
             saved.write_text(lesson.model_dump_json(indent=1))
     lw, sw = writer.words(writer.long_scenes(lesson)), writer.words(lesson.short_scenes)
@@ -117,7 +137,7 @@ def main():
         "status": "ready",
         "topic": lesson.topic,
         "episode": {"file": "video.mp4", "thumbnail": "thumbnail.jpg", "title": lesson.youtube_title[:100],
-                    "description": describe_long(lesson, out["chapters"]), "tags": _tags(lesson),
+                    "description": describe_long(lesson, out["chapters"], topics.recent_lessons(today)), "tags": _tags(lesson),
                     "minutes": round(out["long_seconds"] / 60, 1)},
         "short": {"file": "short.mp4", "title": short_title[:100], "description": describe_short(lesson),
                   "tags": _tags(lesson), "seconds": round(out["short_seconds"])},

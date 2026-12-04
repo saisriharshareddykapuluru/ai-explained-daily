@@ -94,3 +94,24 @@ def is_repeat(topic: str, done: list[str]) -> bool:
 
 def unused_bank(done: list[str]) -> list[str]:
     return [t for t in BANK if not is_repeat(t, done)]
+
+
+def recent_lessons(today: date, n: int = 30) -> list[dict]:
+    """Titles, hooks and (once uploaded) links of the latest lessons, newest first: the writer
+    avoids repeating them, and descriptions link to them."""
+    out = []
+    for p in sorted(config.SCRIPTS_DIR.glob("20*.json"), reverse=True):
+        try:
+            d = date.fromisoformat(p.stem[:10])
+            if d >= today:
+                continue
+            les = json.loads(p.read_text())
+        except Exception:
+            continue
+        state = config.SCRIPTS_DIR / "state" / p.name
+        url = json.loads(state.read_text()).get("episode_url", "") if state.exists() else ""
+        hook = les["chapters"][0]["scenes"][0]["text"] if les.get("chapters") else ""
+        out.append({"day": d.isoformat(), "topic": les["topic"], "title": les["youtube_title"], "hook": hook, "url": url})
+        if len(out) >= n:
+            break
+    return out

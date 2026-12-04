@@ -33,20 +33,38 @@ UPLOAD_PRIVACY = "public"
 YOUTUBE_CATEGORY_ID = "27"            # Education
 MADE_FOR_KIDS = False
 
-# Don't explain the same concept again within this many days.
-REPEAT_DAYS = 90
+# Never explain the same concept twice (checked against every lesson ever made).
+REPEAT_DAYS = 3650
 
-# Each weekday gets its own accent colour, so the channel doesn't look like one template repeated.
+# Look: every day gets the next accent colour (14 of them) and the next backdrop pattern (4 of them),
+# so no two days in a row look alike and the exact same look only comes back every 28 days.
 THEMES = [
-    (0, 214, 255),     # Mon cyan
-    (124, 92, 255),    # Tue violet
-    (0, 230, 150),     # Wed mint
-    (255, 166, 0),     # Thu amber
-    (255, 77, 141),    # Fri pink
-    (64, 156, 255),    # Sat blue
-    (190, 242, 60),    # Sun lime
+    (0, 214, 255),     # cyan
+    (124, 92, 255),    # violet
+    (0, 230, 150),     # mint
+    (255, 166, 0),     # amber
+    (255, 77, 141),    # pink
+    (64, 156, 255),    # blue
+    (190, 242, 60),    # lime
+    (255, 110, 64),    # coral
+    (0, 200, 200),     # teal
+    (200, 120, 255),   # lavender
+    (255, 210, 60),    # gold
+    (90, 220, 255),    # sky
+    (255, 92, 92),     # red
+    (120, 255, 200),   # aqua
 ]
 
+# Each day's lesson also uses the next format, so the videos don't follow one template.
+FORMATS = [
+    "Classic explainer: hook, what it is, how it works step by step, worked example, limits, recap.",
+    "Myth vs fact: open with 3 common misconceptions about the concept, then bust each one while explaining how it really works.",
+    "Build it from scratch: start from the simplest possible version and add one piece at a time until you reach the real thing.",
+    "Story of the idea: the problem people had, the earlier attempts that failed, the breakthrough, and how it's used today.",
+    "Explain it like I'm five, then level up: a very simple analogy first, then the same idea for a student, then for a developer.",
+    "Real-world walkthrough: follow one concrete request through a real product step by step, explaining the concept at each stop.",
+    "Head to head: compare the concept with the alternative people usually confuse it with, then show when to use which.",
+]
 # Where "what's trending in AI today" comes from. The writer picks a concept connected to these.
 TREND_FEEDS = {
     "Hacker News": "https://hnrss.org/newest?q=AI+OR+LLM+OR+OpenAI+OR+Anthropic+OR+Gemini+OR+model&points=80",

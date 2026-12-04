@@ -195,6 +195,9 @@ def arrow(d, x0, y0, x1, y1, color, alpha, width, head=16, k=1.0):
 
 # ======================================================================  background
 
+BG_STYLES = ["dots", "grid", "waves", "constellation"]
+
+
 @lru_cache(maxsize=4)
 def background(W: int, H: int, accent: tuple, seed: int) -> Image.Image:
     """A large dark canvas with soft colour glows and a faint dot grid; each frame crops a slowly
@@ -220,12 +223,40 @@ def background(W: int, H: int, accent: tuple, seed: int) -> Image.Image:
     img = Image.fromarray(__import__("numpy").clip(
         __import__("numpy").asarray(img, dtype="int16") + __import__("numpy").asarray(blobs, dtype="int16"), 0, 255
     ).astype("uint8"))
-    d = ImageDraw.Draw(img)
+    d = ImageDraw.Draw(img, "RGBA")
     step = int(min(W, H) / 18)
-    for x in range(0, Wb, step):
-        for y in range(0, Hb, step):
-            d.point((x, y), fill=(52, 58, 92))
-            d.point((x + 1, y), fill=(40, 46, 74))
+    style = seed % len(BG_STYLES)  # a different backdrop pattern from day to day
+    faint = mixc((40, 46, 74), accent, 0.25)
+    if BG_STYLES[style] == "dots":
+        for x in range(0, Wb, step):
+            for y in range(0, Hb, step):
+                d.point((x, y), fill=(52, 58, 92))
+                d.point((x + 1, y), fill=(40, 46, 74))
+    elif BG_STYLES[style] == "grid":
+        for x in range(0, Wb, step * 2):
+            d.line((x, 0, x, Hb), fill=faint + (70,), width=1)
+        for y in range(0, Hb, step * 2):
+            d.line((0, y, Wb, y), fill=faint + (70,), width=1)
+        for x in range(0, Wb, step * 2):
+            for y in range(0, Hb, step * 2):
+                d.ellipse((x - 2, y - 2, x + 2, y + 2), fill=faint + (150,))
+    elif BG_STYLES[style] == "waves":
+        for k in range(7):
+            amp, per, ph = Hb * rnd.uniform(0.03, 0.08), Wb * rnd.uniform(0.5, 1.2), rnd.uniform(0, 6.3)
+            y0 = Hb * (0.12 + 0.13 * k)
+            pts = [(x, y0 + amp * math.sin(2 * math.pi * x / per + ph)) for x in range(0, Wb + 20, 20)]
+            d.line(pts, fill=(accent if k % 2 else second_color(accent)) + (38,), width=2)
+    else:  # "constellation": scattered nodes joined to their near neighbours
+        pts = [(rnd.uniform(0, Wb), rnd.uniform(0, Hb)) for _ in range(int(Wb * Hb / 26000))]
+        lim = step * 2.4
+        for i, (x0, y0) in enumerate(pts):
+            for x1, y1 in pts[i + 1:]:
+                dd = math.hypot(x1 - x0, y1 - y0)
+                if dd < lim:
+                    d.line((x0, y0, x1, y1), fill=faint + (int(90 * (1 - dd / lim)),), width=1)
+        for x, y in pts:
+            r = rnd.choice((1.5, 2, 3))
+            d.ellipse((x - r, y - r, x + r, y + r), fill=mixc(faint, (255, 255, 255), 0.3) + (170,))
     return img
 
 

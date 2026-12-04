@@ -52,6 +52,11 @@ class Chapter(BaseModel):
     scenes: list[Scene]
 
 
+class Term(BaseModel):
+    term: str
+    meaning: str = Field(description="plain-English meaning, max 15 words")
+
+
 class Lesson(BaseModel):
     topic: str = Field(description="the AI concept explained, e.g. 'Retrieval-Augmented Generation (RAG)'")
     news_hook: str = Field(description="one sentence: why this is timely, tied to a headline given (or '' if evergreen)")
@@ -59,6 +64,9 @@ class Lesson(BaseModel):
     thumbnail_text: str = Field(description="2-4 punchy words for the thumbnail, e.g. 'RAG IN 8 MINUTES'")
     description: str = Field(description="2-3 sentences for the top of the YouTube description, search-friendly")
     tags: list[str] = Field(description="10-15 search tags")
+    key_points: list[str] = Field(default_factory=list, description="3-5 takeaways viewers will learn, max 12 words each")
+    glossary: list[Term] = Field(default_factory=list, description="3-6 key terms used in the video")
+    comment_question: str = Field(default="", description="one question inviting viewers to comment, max 20 words")
     chapters: list[Chapter] = Field(description="5-8 chapters; the first is the hook/intro")
     short_title: str = Field(description="Short's title, max 60 characters, ends with #Shorts")
     short_scenes: list[Scene] = Field(description="5-7 scenes for a 40-50 second vertical Short; the first is a hook")
@@ -96,7 +104,8 @@ Short (vertical, 40-50 s): a punchy standalone version: hook, the core idea in o
 {VISUAL_GUIDE}"""
 
 
-def _prompt(headlines: list[dict], done: list[str], bank: list[str], today: date, topic: str = "") -> str:
+def _prompt(headlines: list[dict], done: list[str], bank: list[str], today: date, topic: str = "",
+            recent: list[dict] | None = None) -> str:
     heads = "\n".join(f"- [{h['source']}] {h['title']}" + (f" — {h['summary'][:160]}" if h.get("summary") else "")
                       for h in headlines[:40]) or "(no headlines today)"
     pick = (f"Today's concept is fixed: {topic}. Use a headline as the news hook only if one is really about it."
@@ -106,6 +115,8 @@ def _prompt(headlines: list[dict], done: list[str], bank: list[str], today: date
             "timely). It must be a concept that can be taught (not a company or a product), and it must NOT be one "
             "of the already-covered concepts. If nothing in the news points to a good concept, pick from the "
             "evergreen list.")
+    fmt = config.FORMATS[today.toordinal() % len(config.FORMATS)]
+    past = "\n".join(f"- title: {r['title']} | hook: {r['hook'][:140]}" for r in (recent or [])[:30]) or "(none yet)"
     return f"""Date: {today:%A, %B %d, %Y}
 
 Today's AI headlines (last few days):
@@ -116,6 +127,13 @@ Already covered (never repeat these): {", ".join(done) or "none yet"}
 Evergreen concepts not covered yet: {", ".join(bank[:60])}
 
 {pick}
+
+Today's FORMAT (follow it; it changes every day so the channel never feels templated):
+{fmt}
+
+Recent videos on this channel. Do NOT reuse their titles, title pattern, opening hook, analogies or
+thumbnail wording; make today's feel fresh:
+{past}
 
 Then write the lesson. The long video's narration must total {config.EPISODE_MIN_WORDS}-{config.EPISODE_MAX_WORDS}
 words; the Short's narration {config.SHORT_MIN_WORDS}-{config.SHORT_MAX_WORDS} words."""
@@ -210,10 +228,11 @@ def _json(text: str) -> str:
     return text[a:b + 1] if a >= 0 else text
 
 
-def write_lesson(headlines: list[dict], done: list[str], bank: list[str], today: date, topic: str = "") -> Lesson:
+def write_lesson(headlines: list[dict], done: list[str], bank: list[str], today: date, topic: str = "",
+                 recent: list[dict] | None = None) -> Lesson:
     import topics
     ask = _claude if os.environ.get("ANTHROPIC_API_KEY") else _Gemini()
-    prompt = (_prompt(headlines, done, bank, today, topic) + "\n\nReply with ONE JSON object (no markdown fences) "
+    prompt = (_prompt(headlines, done, bank, today, topic, recent) + "\n\nReply with ONE JSON object (no markdown fences) "
               "matching this JSON schema exactly:\n" + json.dumps(Lesson.model_json_schema()))
     contents = [{"role": "user", "text": prompt}]
     best = None
@@ -227,6 +246,9 @@ def write_lesson(headlines: list[dict], done: list[str], bank: list[str], today:
                                                      "Send the whole corrected JSON object."})
             continue
         problems = check(lesson)
+        old = {r["title"].lower() for r in (recent or [])}
+        if lesson.youtube_title.lower() in old:
+            problems.insert(0, "That title was already used on this channel. Write a new title.")
         if not topic and topics.is_repeat(lesson.topic, done):
             problems.insert(0, f"'{lesson.topic}' was already covered. Pick a different concept and rewrite everything.")
         lw, sw = words(long_scenes(lesson)), words(lesson.short_scenes)
@@ -252,6 +274,8 @@ def check(lesson: Lesson) -> list[str]:
                    "add depth (more worked example steps, a second analogy, limits and real use cases), not filler.")
     if sw < config.SHORT_MIN_WORDS or sw > config.SHORT_MAX_WORDS + 15:
         out.append(f"The Short has {sw} words; it needs {config.SHORT_MIN_WORDS}-{config.SHORT_MAX_WORDS}.")
+    if len(lesson.key_points) < 3 or len(lesson.glossary) < 3 or not lesson.comment_question:
+        out.append("Fill in key_points (3-5), glossary (3-6 terms) and comment_question.")
     if len(lesson.chapters) < 4:
         out.append("Use 5-8 chapters.")
     for where, scenes in [("long", long_scenes(lesson)), ("short", lesson.short_scenes)]:

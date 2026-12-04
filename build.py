@@ -122,7 +122,7 @@ def thumbnail(lesson: Lesson, accent, seed, path: Path) -> Path:
 
 def build_all(lesson: Lesson, folder: Path, today: date) -> dict:
     folder.mkdir(parents=True, exist_ok=True)
-    accent = config.THEMES[today.weekday()]
+    accent = config.THEMES[today.toordinal() % len(config.THEMES)]
     seed = today.toordinal()
     print("  long video")
     long = build_long(lesson, folder, accent, seed)
