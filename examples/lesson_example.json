@@ -1,0 +1,77 @@
+{
+ "topic": "Retrieval-Augmented Generation (RAG)",
+ "news_hook": "",
+ "youtube_title": "RAG Explained: How AI Looks Things Up Before It Answers",
+ "thumbnail_text": "RAG EXPLAINED",
+ "description": "Retrieval-augmented generation, or RAG, is how chatbots answer questions about documents they were never trained on. This animated explainer walks through embeddings, vector search and prompting step by step, with a worked example, plus the strengths and limits of RAG.",
+ "tags": ["RAG", "retrieval augmented generation", "RAG explained", "LLM", "large language models", "embeddings", "vector database", "AI explained", "how ChatGPT works", "AI for beginners", "semantic search", "AI tutorial"],
+ "chapters": [
+  {"title": "The problem", "scenes": [
+   {"text": "Ask a chatbot about your company's refund policy, and it will happily make one up. It has never seen your documents. So how do the best AI assistants answer questions about things they were never trained on?",
+    "visual": {"type": "title", "big": "How AI Looks Things Up", "sub": "Retrieval-augmented generation, explained"}},
+   {"text": "Here's the catch. A language model only knows what was in its training data. Ask about yesterday's news or your private files, and it either refuses or guesses with total confidence.",
+    "visual": {"type": "chat", "heading": "Without RAG", "items": ["What's our refund window for annual plans?", "Most companies offer a 30 day refund window.", "That's not our policy at all.", "Sorry, I don't have access to your documents."]}},
+   {"text": "Those confident guesses are called hallucinations. And the fix used by almost every serious AI product today has a slightly clunky name: RAG, retrieval-augmented generation.",
+    "visual": {"type": "definition", "big": "RAG", "sub": "Retrieve the most relevant documents first, then let the language model answer using them."}}
+  ]},
+  {"title": "What RAG is", "scenes": [
+   {"text": "Think of an open-book exam. A student who memorised the textbook can still forget details. A student who can flip to the right page and read it before answering does much better.",
+    "visual": {"type": "compare", "heading": "Closed book vs open book", "big": "Plain LLM", "sub": "LLM with RAG", "items": ["Answers from memory", "Knowledge frozen in time", "Can't cite sources"], "items2": ["Reads before answering", "Always up to date", "Points to its sources"]}},
+   {"text": "RAG turns the model into that second student. Before it answers, a search step finds the few passages most likely to contain the answer and pastes them into the prompt.",
+    "visual": {"type": "bullets", "heading": "The idea in three moves", "items": ["Search your documents", "Paste the best passages", "Model answers from them"]}},
+   {"text": "The model itself doesn't change at all. No retraining, no fine tuning. You only change what it reads right before it writes, which is why RAG is so cheap and so popular.",
+    "visual": {"type": "stat", "big": "0", "sub": "model weights changed by RAG"}}
+  ]},
+  {"title": "How it works", "scenes": [
+   {"text": "Let's open the box. A RAG system has two halves: an indexing step that runs ahead of time, and a question step that runs every time someone asks something.",
+    "visual": {"type": "title", "big": "Under the Hood", "sub": "Index once, retrieve every time"}},
+   {"text": "First, indexing. You take your documents, split them into small chunks of a few paragraphs, turn every chunk into an embedding, and store those embeddings in a vector database.",
+    "visual": {"type": "flow", "heading": "Step 1: Indexing", "items": ["Documents", "Split into chunks", "Embed each chunk", "Vector database"]}},
+   {"text": "An embedding is a list of numbers that captures meaning. Sentences that mean similar things end up close together in this space, even when they share no words at all.",
+    "visual": {"type": "vectors", "heading": "Meaning becomes position", "big": "refund", "items": ["money back", "return policy", "cancel plan", "pizza recipe", "GPU prices", "holiday photos", "weather"]}},
+   {"text": "Now the question step. The user's question is embedded the same way. The database finds the chunks closest to it, and those chunks are added to the prompt along with the question.",
+    "visual": {"type": "flow", "heading": "Step 2: Answering", "items": ["Question", "Embed question", "Find closest chunks", "Build prompt", "LLM answers"]}},
+   {"text": "Finally, the language model reads the question plus the retrieved text, and writes an answer grounded in it. A good system also returns the sources, so you can check.",
+    "visual": {"type": "bullets", "heading": "What the model receives", "items": ["Instructions: use only the context", "Three to five relevant chunks", "The user's question"]}}
+  ]},
+  {"title": "Worked example", "scenes": [
+   {"text": "Let's run one. A customer asks: can I get my money back on a yearly plan? The question is turned into an embedding.",
+    "visual": {"type": "tokens", "heading": "The question", "big": "Can I get my money back on a yearly plan?", "items": ["Can", " I", " get", " my", " money", " back", " on", " a", " yearly", " plan", "?"]}},
+   {"text": "Notice the policy document never says money back. It says refund, and annual subscription. A keyword search would miss it. But in embedding space, those phrases sit right next to each other.",
+    "visual": {"type": "vectors", "heading": "Semantic search", "big": "money back?", "items": ["refund within 14 days", "annual subscription", "cancellation terms", "office address", "hiring page", "press kit"]}},
+   {"text": "The search scores every chunk by similarity. The refund section scores highest, the cancellation terms come second, and the office address is nowhere close.",
+    "visual": {"type": "bars", "heading": "Similarity to the question", "items": ["Refund section", "Cancellation terms", "Billing FAQ", "Office address"], "values": [0.91, 0.84, 0.72, 0.12], "sub": "similarity"}},
+   {"text": "Those top chunks go into the prompt. Now the model answers: annual plans can be refunded within fourteen days of purchase, and it links the exact policy page.",
+    "visual": {"type": "chat", "heading": "With RAG", "items": ["Can I get my money back on a yearly plan?", "Yes. Annual plans can be refunded within 14 days of purchase. Source: Refund Policy, section 2."]}}
+  ]},
+  {"title": "Strengths and limits", "scenes": [
+   {"text": "Why does everyone use it? Answers stay current, because you just update the documents. You can cite sources. And private data never has to be baked into the model.",
+    "visual": {"type": "bullets", "heading": "Why RAG wins", "items": ["Always up to date", "Cites its sources", "Private data stays private", "No retraining needed"]}},
+   {"text": "But retrieval is the weak link. If the search pulls the wrong chunks, the model confidently answers from the wrong text. Garbage in, garbage out.",
+    "visual": {"type": "compare", "heading": "Where it breaks", "big": "Good retrieval", "sub": "Bad retrieval", "items": ["Right passages found", "Grounded answer"], "items2": ["Wrong passages found", "Confident wrong answer"]}},
+   {"text": "So builders tune the pieces: how big the chunks are, which embedding model to use, and a reranker that double checks the top results before they reach the model.",
+    "visual": {"type": "flow", "heading": "Better RAG", "items": ["Smart chunking", "Better embeddings", "Reranker", "Grounded answer"]}}
+  ]},
+  {"title": "Where it's heading", "scenes": [
+   {"text": "The newest systems go further. Agentic RAG lets the model decide when to search, rewrite its own query, and search again until it has enough to answer.",
+    "visual": {"type": "cycle", "heading": "Agentic RAG", "big": "Agent", "items": ["Plan search", "Retrieve", "Read results", "Answer or retry"]}},
+   {"text": "So, the recap. Split your documents into chunks. Embed them. At question time, find the closest chunks and hand them to the model. Open book, every single time.",
+    "visual": {"type": "flow", "heading": "RAG in one line", "items": ["Chunk", "Embed", "Retrieve", "Generate"]}},
+   {"text": "That's RAG. If this made it click, subscribe to A.I. Decoded Daily, where we explain one A.I. concept every day. See you in the next one.",
+    "visual": {"type": "title", "big": "One AI Concept a Day", "sub": "Subscribe for tomorrow's explainer"}}
+  ]}
+ ],
+ "short_title": "How AI Looks Things Up Before Answering #Shorts",
+ "short_scenes": [
+  {"text": "Why do some AI chatbots know your company's documents when they were never trained on them?",
+   "visual": {"type": "title", "big": "RAG in 45 seconds", "sub": "How AI looks things up"}},
+  {"text": "It's called RAG. Think of it as an open-book exam: the AI reads the right page before it answers.",
+   "visual": {"type": "definition", "big": "RAG", "sub": "Find the relevant text first, then answer using it."}},
+  {"text": "Step one, your documents are split into chunks and turned into embeddings. Step two, your question is embedded too. Step three, the closest chunks get pasted into the prompt.",
+   "visual": {"type": "flow", "heading": "How it works", "items": ["Chunks", "Embed question", "Closest chunks", "Answer"]}},
+   {"text": "The wild part? It finds refund rules when you ask for money back, because embeddings capture meaning, not keywords.",
+   "visual": {"type": "vectors", "heading": "Meaning, not keywords", "big": "money back", "items": ["refund", "return policy", "cancel plan", "pizza", "weather", "GPUs"]}},
+  {"text": "Follow for one A.I. concept explained every day.",
+   "visual": {"type": "stat", "big": "1", "sub": "AI concept explained every day"}}
+ ]
+}

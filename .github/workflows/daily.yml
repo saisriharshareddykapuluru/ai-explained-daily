@@ -1,0 +1,172 @@
+# One AI concept a day, entirely on GitHub (your Mac can be off):
+#   recent AI headlines -> the writer picks a trending concept not covered in the last 90 days
+#   -> writes a ~8 min lesson + a 45 s Short -> voice + animated diagrams -> uploads both,
+#   scheduled to go public at POST_HOUR (config.py, 17:00 Irish = noon New York).
+#
+# Never missing a day: GitHub's cron sometimes starts late or skips a run, so this wakes up every
+# 30 minutes from 3 hours before posting time. Each wake-up checks whether today's videos are
+# already uploaded (scripts/state/DAY.json); if so it stops in seconds. A failed attempt is picked up
+# by the next wake-up, which reuses the saved lesson (scripts/DAY.json) and uploads only what's missing.
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   GEMINI_API_KEY          free key from aistudio.google.com (writes the lesson)
+#   ANTHROPIC_API_KEY       optional: Claude writes the lesson instead of Gemini
+#   YOUTUBE_CLIENT_SECRET   contents of secrets/client_secret.json (this channel's Google Cloud project)
+#   YOUTUBE_TOKEN           contents of secrets/token.json (made by `python upload.py --login`)
+name: Daily AI explainer
+
+on:
+  schedule:  # UTC; covers Irish winter (UTC) and summer (UTC+1) time
+    - cron: "7,37 13,14,15,16,17,18,19 * * *"
+  workflow_dispatch:
+    inputs:
+      day:
+        description: "Date (YYYY-MM-DD). Leave empty for today."
+        required: false
+      topic:
+        description: "Force a topic (e.g. 'Quantization'). Leave empty to let the writer pick a trending one."
+        required: false
+      force:
+        description: "Build again even if today's videos are already uploaded"
+        type: boolean
+        default: false
+
+concurrency:
+  group: daily
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # saves the lesson in scripts/ (the no-repeat memory)
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Is today's video due?
+        id: due
+        env:
+          DAY: ${{ inputs.day }}
+          FORCE: ${{ inputs.force }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from datetime import datetime, timedelta
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          cfg = Path("config.py").read_text()
+          hour = int(re.search(r"^POST_HOUR = (\d+)", cfg, re.M).group(1))
+          tz = ZoneInfo(re.search(r'^POST_TZ = "([^"]+)"', cfg, re.M).group(1))
+          now = datetime.now(tz)
+          day = os.environ.get("DAY") or now.date().isoformat()
+          post = datetime(now.year, now.month, now.day, hour, tzinfo=tz)
+          in_window = post - timedelta(hours=3) <= now < post + timedelta(hours=5)
+          state = Path(f"scripts/state/{day}.json")
+          done = state.exists() and json.loads(state.read_text()).get("short_url")
+          go = (os.environ["MANUAL"] == "true" or in_window) and (not done or os.environ.get("FORCE") == "true")
+          print(f"{now:%Y-%m-%d %H:%M} {tz}: " + ("building " + day if go else f"{day} already uploaded" if done else "not time yet"))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"go={'yes' if go else 'no'}\n")
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"DAY={day}\n")
+          PY
+
+      - uses: actions/setup-python@v5
+        if: steps.due.outputs.go == 'yes'
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Fonts
+        if: steps.due.outputs.go == 'yes'
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq fonts-liberation fonts-dejavu-core && exit 0
+            sleep 20
+          done
+          exit 1
+
+      - name: Install
+        if: steps.due.outputs.go == 'yes'
+        run: |
+          for i in 1 2 3; do pip install -q --retries 5 -r requirements.txt piper-tts && exit 0; sleep 20; done
+          exit 1
+
+      - name: Backup voice (Piper, used only if Microsoft's voice keeps failing)
+        if: steps.due.outputs.go == 'yes'
+        uses: actions/cache@v4
+        with:
+          path: voices
+          key: piper-en_US-ryan-high
+
+      - name: Download backup voice if not cached
+        if: steps.due.outputs.go == 'yes'
+        run: |
+          mkdir -p voices
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high
+          for f in en_US-ryan-high.onnx en_US-ryan-high.onnx.json; do
+            [ -s voices/$f ] || curl -sSfL --retry 5 --retry-all-errors -o voices/$f $base/$f || rm -f voices/$f
+          done
+          [ -s voices/en_US-ryan-high.onnx ] && echo "PIPER_VOICE=$PWD/voices/en_US-ryan-high.onnx" >> "$GITHUB_ENV" || true
+
+      - name: YouTube login
+        if: steps.due.outputs.go == 'yes'
+        env:
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN }}
+        run: |
+          mkdir -p secrets
+          printf '%s' "$YOUTUBE_CLIENT_SECRET" > secrets/client_secret.json
+          printf '%s' "$YOUTUBE_TOKEN" > secrets/token.json
+
+      - name: Pick topic, write lesson, animate
+        if: steps.due.outputs.go == 'yes'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TOPIC: ${{ inputs.topic }}
+        run: |
+          if [ -n "$TOPIC" ]; then
+            python run_daily.py --day "$DAY" --topic "$TOPIC"
+          else
+            python run_daily.py --day "$DAY"
+          fi
+
+      - name: Upload both to YouTube
+        if: steps.due.outputs.go == 'yes'
+        run: python publish.py "$DAY" --state "scripts/state/$DAY.json"
+
+      - name: Save the lesson and what's uploaded (even after a failure, so a retry can resume)
+        if: always() && steps.due.outputs.go == 'yes'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add scripts/
+          git commit -m "Lesson $DAY" || exit 0
+          for i in 1 2 3 4 5 6; do
+            git pull --rebase -q && git push -q && exit 0
+            sleep 15
+          done
+          echo "::error::could not save scripts/ for $DAY"
+          exit 1
+
+      - name: Keep the thumbnail and lesson
+        if: always() && steps.due.outputs.go == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lesson-${{ env.DAY }}-${{ github.run_attempt }}
+          path: |
+            output/*/post.json
+            output/*/lesson.json
+            output/*/thumbnail.jpg
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Remove login files
+        if: always()
+        run: rm -rf secrets

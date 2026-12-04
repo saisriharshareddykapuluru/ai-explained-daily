@@ -1,0 +1,47 @@
+# Quick check (Actions tab > Test render > Run workflow): renders a lesson on GitHub's machine and
+# keeps the videos as a downloadable artifact. Nothing is uploaded to YouTube and nothing is saved
+# to the no-repeat memory.
+#   "sample"  renders examples/lesson_example.json (no API key needed)
+#   "write"   has the writer pick today's trending topic and write a fresh lesson (needs GEMINI_API_KEY)
+name: Test render
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [sample, write]
+        default: sample
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-liberation fonts-dejavu-core
+      - run: pip install -q -r requirements.txt
+      - name: Render
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ "${{ inputs.mode }}" = "sample" ]; then
+            python run_daily.py --lesson examples/lesson_example.json
+          else
+            python run_daily.py --no-save
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-render-${{ github.run_number }}
+          path: |
+            output/*/video.mp4
+            output/*/short.mp4
+            output/*/thumbnail.jpg
+            output/*/post.json
+            output/*/lesson.json
+          retention-days: 7
