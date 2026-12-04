@@ -102,17 +102,17 @@ jobs:
         uses: actions/cache@v4
         with:
           path: voices
-          key: piper-en_US-ryan-high
+          key: piper-en_US-lessac-high
 
       - name: Download backup voice if not cached
         if: steps.due.outputs.go == 'yes'
         run: |
           mkdir -p voices
-          base=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ryan/high
-          for f in en_US-ryan-high.onnx en_US-ryan-high.onnx.json; do
+          base=https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/high
+          for f in en_US-lessac-high.onnx en_US-lessac-high.onnx.json; do
             [ -s voices/$f ] || curl -sSfL --retry 5 --retry-all-errors -o voices/$f $base/$f || rm -f voices/$f
           done
-          [ -s voices/en_US-ryan-high.onnx ] && echo "PIPER_VOICE=$PWD/voices/en_US-ryan-high.onnx" >> "$GITHUB_ENV" || true
+          [ -s voices/en_US-lessac-high.onnx ] && echo "PIPER_VOICE=$PWD/voices/en_US-lessac-high.onnx" >> "$GITHUB_ENV" || true
 
       - name: YouTube login
         if: steps.due.outputs.go == 'yes'

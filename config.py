@@ -21,7 +21,7 @@ SHORT_MAX_WORDS = 135
 
 # Free Microsoft neural voice via edge-tts. `edge-tts --list-voices` lists others.
 # A different voice from the news channel, so the two channels don't sound the same.
-VOICE = "en-US-BrianMultilingualNeural"
+VOICE = "en-US-AvaMultilingualNeural"     # warm, sweet female voice
 VOICE_RATE = "+0%"
 SHORT_VOICE_RATE = "+12%"
 
